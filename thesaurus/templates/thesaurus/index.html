@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Knowledge Graph | Thesaurus Pro</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        /* ──────────────────────────────────────────────────
+         * DESIGN TOKENS
+         * ────────────────────────────────────────────────── */
+        :root {
+            --neon:      #00d2ff;
+            --neon-dim:  rgba(0, 210, 255, 0.15);
+            --neon-glow: 0 0 20px rgba(0, 210, 255, 0.5);
+            --bg:        #030508;
+            --surface:   rgba(8, 14, 24, 0.97);
+            --border:    rgba(0, 210, 255, 0.18);
+            --text:      #d0dce8;
+            --text-muted: #5a7080;
+            --accent:    #ff6b6b;
+            --success:   #00ff9d;
+            --warning:   #ffbe0b;
+            --radius:    14px;
+            --sidebar-w: 360px;
+            --transition: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+
+            /* Node type colors */
+            --color-root:    #ff6b6b;
+            --color-domain:  #00d2ff;
+            --color-concept: #7c3aed;
+            --color-term:    #06b6d4;
+            --color-syn:     #10b981;
+            --color-ant:     #ef4444;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * BASE
+         * ────────────────────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            line-height: 1.5;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * SIDEBAR
+         * ────────────────────────────────────────────────── */
+        .sidebar {
+            width: var(--sidebar-w);
+            min-width: var(--sidebar-w);
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            z-index: 200;
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 24px 24px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 4px;
+        }
+
+        .logo-dot {
+            width: 8px; height: 8px;
+            background: var(--neon);
+            border-radius: 50%;
+            box-shadow: var(--neon-glow);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.4); }
+        }
+
+        .logo h1 {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--neon);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .status-bar {
+            display: flex;
+            gap: 16px;
+            font-size: 10px;
+            color: var(--text-muted);
+            padding-top: 6px;
+        }
+
+        .stat-chip {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .stat-chip .val {
+            color: var(--neon);
+            font-weight: 600;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * SEARCH
+         * ────────────────────────────────────────────────── */
+        .search-wrap {
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border);
+            position: relative;
+        }
+
+        #search {
+            width: 100%;
+            padding: 12px 40px 12px 16px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 10px;
+            outline: none;
+            font-size: 14px;
+            transition: var(--transition);
+        }
+
+        #search:focus {
+            border-color: var(--neon);
+            box-shadow: var(--neon-glow);
+            background: rgba(0, 210, 255, 0.03);
+        }
+
+        #search::placeholder { color: var(--text-muted); }
+
+        .search-icon {
+            position: absolute;
+            right: 36px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            font-size: 14px;
+            pointer-events: none;
+        }
+
+        /* Search Results Dropdown */
+        #search-results {
+            position: absolute;
+            left: 24px; right: 24px; top: 100%;
+            background: rgba(8, 14, 24, 0.99);
+            border: 1px solid var(--border);
+            border-top: none;
+            border-radius: 0 0 10px 10px;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 300;
+            display: none;
+        }
+
+        .search-result-item {
+            padding: 10px 14px;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .search-result-item:hover { background: var(--neon-dim); }
+
+        .result-type-badge {
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            background: var(--neon-dim);
+            color: var(--neon);
+            flex-shrink: 0;
+        }
+
+        .result-info { flex: 1; min-width: 0; }
+        .result-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .result-path { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* ──────────────────────────────────────────────────
+         * SIDEBAR CONTENT (Scrollable)
+         * ────────────────────────────────────────────────── */
+        .sidebar-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 24px;
+            scrollbar-width: thin;
+            scrollbar-color: var(--border) transparent;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * NODE DETAIL CARD
+         * ────────────────────────────────────────────────── */
+        #detail-panel {
+            display: none;
+            animation: slideUp 0.25s ease;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .detail-layer {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: var(--neon);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+
+        .detail-title {
+            font-size: 20px;
+            font-weight: 700;
+            line-height: 1.2;
+            margin-bottom: 10px;
+            color: #fff;
+        }
+
+        .detail-type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .detail-desc {
+            font-size: 13px;
+            color: #8fa3b0;
+            line-height: 1.7;
+            margin-bottom: 16px;
+        }
+
+        .detail-divider {
+            height: 1px;
+            background: var(--border);
+            margin: 14px 0;
+        }
+
+        .detail-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .meta-item {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+        }
+
+        .meta-label {
+            font-size: 9px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 2px;
+        }
+
+        .meta-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--neon);
+        }
+
+        /* Path Breadcrumb */
+        .breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .bc-item {
+            font-size: 11px;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .bc-item:hover { color: var(--neon); }
+        .bc-sep { font-size: 10px; color: var(--border); }
+
+        /* Related Tags */
+        .related-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .rel-tag {
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(0, 210, 255, 0.08);
+            border: 1px solid rgba(0, 210, 255, 0.2);
+            color: var(--neon);
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .rel-tag:hover {
+            background: rgba(0, 210, 255, 0.18);
+            box-shadow: var(--neon-glow);
+        }
+
+        .section-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * CONTROLS (Bottom of Sidebar)
+         * ────────────────────────────────────────────────── */
+        .sidebar-footer {
+            padding: 16px 24px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .control-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.3);
+            color: var(--text);
+            font-size: 12px;
+            cursor: pointer;
+            transition: var(--transition);
+            font-weight: 500;
+        }
+
+        .btn:hover { border-color: var(--neon); color: var(--neon); background: var(--neon-dim); }
+
+        .btn-primary {
+            border-color: var(--neon);
+            color: var(--neon);
+        }
+
+        .filter-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .depth-btn {
+            flex: 1;
+            padding: 6px 4px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 11px;
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: center;
+        }
+
+        .depth-btn.active, .depth-btn:hover {
+            border-color: var(--neon);
+            color: var(--neon);
+            background: var(--neon-dim);
+        }
+
+        /* ──────────────────────────────────────────────────
+         * MAIN CANVAS
+         * ────────────────────────────────────────────────── */
+        .main {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(ellipse at 50% 40%, #080f1a 0%, var(--bg) 100%);
+        }
+
+        #canvas { width: 100%; height: 100%; }
+
+        /* ──────────────────────────────────────────────────
+         * GRAPH ELEMENTS
+         * ────────────────────────────────────────────────── */
+        .link {
+            stroke-opacity: 0.25;
+            transition: stroke-opacity 0.2s;
+        }
+
+        .link.hier  { stroke: var(--neon); stroke-width: 1.5px; }
+        .link.rel   { stroke: #a855f7; stroke-width: 1px; stroke-dasharray: 4 3; stroke-opacity: 0.4; }
+
+        .node circle {
+            cursor: pointer;
+            stroke-width: 1.5px;
+            transition: r 0.2s, filter 0.2s;
+        }
+
+        .node text {
+            fill: var(--text-muted);
+            font-size: 11px;
+            pointer-events: none;
+            font-family: inherit;
+        }
+
+        .node.highlighted circle {
+            filter: drop-shadow(0 0 10px currentColor);
+            stroke-width: 2.5px;
+        }
+
+        .node.highlighted text {
+            fill: #fff;
+            font-weight: 700;
+            font-size: 13px;
+        }
+
+        /* ──────────────────────────────────────────────────
+         * OVERLAY ELEMENTS
+         * ────────────────────────────────────────────────── */
+        .hud {
+            position: absolute;
+            top: 20px; right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 100;
+        }
+
+        .hud-btn {
+            width: 38px; height: 38px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+            backdrop-filter: blur(12px);
+        }
+
+        .hud-btn:hover { border-color: var(--neon); color: var(--neon); }
+
+        /* Loading Overlay */
+        #loading {
+            position: absolute;
+            inset: 0;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 500;
+            gap: 16px;
+            transition: opacity 0.4s;
+        }
+
+        .spinner {
+            width: 48px; height: 48px;
+            border: 3px solid var(--border);
+            border-top-color: var(--neon);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #loading p { font-size: 13px; color: var(--text-muted); }
+
+        /* Tooltip */
+        #tooltip {
+            position: absolute;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s;
+            max-width: 220px;
+            z-index: 400;
+            backdrop-filter: blur(12px);
+        }
+
+        #tooltip.visible { opacity: 1; }
+        #tooltip strong { display: block; color: #fff; margin-bottom: 3px; }
+        #tooltip span { color: var(--text-muted); line-height: 1.5; }
+
+        /* Legend */
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            font-size: 11px;
+            backdrop-filter: blur(12px);
+        }
+
+        .legend-title {
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .legend-dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar { width: 100%; position: absolute; bottom: 0; left: 0; right: 0;
+                       height: 45vh; border-right: none; border-top: 1px solid var(--border); }
+            .main { height: 55vh; }
+            :root { --sidebar-w: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ─── SIDEBAR ─────────────────────────────── -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <div class="logo-dot"></div>
+                <h1>Knowledge Core</h1>
+            </div>
+            <div class="status-bar">
+                <div class="stat-chip">⬡ <span class="val" id="stat-nodes">—</span> ნოდი</div>
+                <div class="stat-chip">⇌ <span class="val" id="stat-rels">—</span> კავშირი</div>
+                <div class="stat-chip">↓ <span class="val" id="stat-depth">—</span> სიღრმე</div>
+            </div>
+        </div>
+
+        <div class="search-wrap">
+            <input type="text" id="search" placeholder="ძებნა (min 2 სიმბოლო)..." autocomplete="off" spellcheck="false">
+            <span class="search-icon">⌕</span>
+            <div id="search-results"></div>
+        </div>
+
+        <div class="sidebar-body">
+            <!-- Empty state -->
+            <div id="empty-state" style="text-align:center; padding: 40px 0; color: var(--text-muted); font-size: 13px;">
+                <div style="font-size:32px; margin-bottom:12px; opacity:0.4;">◎</div>
+                <p>ნოდზე დაკლიკება<br>გამოაჩენს დეტალებს</p>
+            </div>
+
+            <!-- Node detail panel -->
+            <div id="detail-panel">
+                <div class="detail-layer" id="d-layer"></div>
+                <div class="detail-title" id="d-title"></div>
+                <div id="d-type-badge" class="detail-type-badge"></div>
+
+                <!-- Breadcrumb path -->
+                <div class="breadcrumb" id="d-breadcrumb"></div>
+
+                <p class="detail-desc" id="d-desc"></p>
+                <div class="detail-divider"></div>
+
+                <div class="detail-meta-grid">
+                    <div class="meta-item">
+                        <div class="meta-label">ქვე-ტერმინები</div>
+                        <div class="meta-value" id="d-children">0</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">კავშირები</div>
+                        <div class="meta-value" id="d-related">0</div>
+                    </div>
+                </div>
+
+                <div id="d-relations-section" style="display:none;">
+                    <div class="section-label">დაკავშირებული</div>
+                    <div class="related-tags" id="d-rel-tags"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="section-label">სიღრმის ფილტრი</div>
+            <div class="filter-row">
+                <button class="depth-btn active" data-depth="2">L2</button>
+                <button class="depth-btn" data-depth="3">L3</button>
+                <button class="depth-btn" data-depth="4">L4</button>
+                <button class="depth-btn" data-depth="5">L5</button>
+                <button class="depth-btn" data-depth="9">ყველა</button>
+            </div>
+            <div class="control-row">
+                <button class="btn" id="btn-collapse">⊖ დაკეცვა</button>
+                <button class="btn btn-primary" id="btn-reset">⟳ Reset</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ─── MAIN CANVAS ──────────────────────────── -->
+    <div class="main">
+        <svg id="canvas"></svg>
+
+        <!-- HUD Controls -->
+        <div class="hud">
+            <button class="hud-btn" id="zoom-in" title="Zoom In">+</button>
+            <button class="hud-btn" id="zoom-out" title="Zoom Out">−</button>
+            <button class="hud-btn" id="zoom-fit" title="Fit">⊡</button>
+        </div>
+
+        <!-- Tooltip -->
+        <div id="tooltip">
+            <strong id="tip-name"></strong>
+            <span id="tip-desc"></span>
+        </div>
+
+        <!-- Legend -->
+        <div class="legend">
+            <div class="legend-title">ტიპები</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--color-root)"></div>ROOT</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--color-domain)"></div>DOMAIN</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--color-concept)"></div>CONCEPT</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--color-term)"></div>TERM</div>
+        </div>
+
+        <!-- Loading -->
+        <div id="loading">
+            <div class="spinner"></div>
+            <p id="loading-msg">Graph-ის ჩატვირთვა...</p>
+        </div>
+    </div>
+
+    <script>
+    // ════════════════════════════════════════════════════════════
+    // KNOWLEDGE GRAPH ENGINE v3.0
+    // ════════════════════════════════════════════════════════════
+
+    // ── Config ────────────────────────────────────────────────
+    const CONFIG = {
+        API_BASE: '/api/v1',
+        INITIAL_DEPTH: 2,
+        MIN_ZOOM: 0.05,
+        MAX_ZOOM: 10,
+        FORCE_CHARGE: -350,
+        FORCE_LINK_DIST_BASE: 120,
+        LABEL_SHOW_LEVEL: 4,  // Only show labels for nodes level <= this
+        BATCH_RENDER: 200,    // Max nodes to render at once for performance
+    };
+
+    // ── Node type → color map ─────────────────────────────────
+    const NODE_COLORS = {
+        ROOT:    '#ff6b6b',
+        DOMAIN:  '#00d2ff',
+        CONCEPT: '#7c3aed',
+        TERM:    '#06b6d4',
+        SYN:     '#10b981',
+        ANT:     '#ef4444',
+    };
+
+    const NODE_RADIUS = {
+        ROOT: 22, DOMAIN: 16, CONCEPT: 12, TERM: 7, SYN: 6, ANT: 6,
+    };
+
+    // ── State ─────────────────────────────────────────────────
+    const state = {
+        allNodes: [],         // full dataset from API
+        visibleNodes: [],     // currently rendered nodes
+        selectedNode: null,
+        currentDepth: CONFIG.INITIAL_DEPTH,
+        simulation: null,
+        transform: d3.zoomIdentity,
+    };
+
+    // ── DOM Refs ──────────────────────────────────────────────
+    const svg = d3.select('#canvas');
+    const container = document.querySelector('.main');
+    const tooltip = document.getElementById('tooltip');
+    const loading = document.getElementById('loading');
+    const loadingMsg = document.getElementById('loading-msg');
+
+    let W = container.clientWidth;
+    let H = container.clientHeight;
+    const g = svg.append('g');
+
+    // ── Zoom ──────────────────────────────────────────────────
+    const zoom = d3.zoom()
+        .scaleExtent([CONFIG.MIN_ZOOM, CONFIG.MAX_ZOOM])
+        .on('zoom', (e) => {
+            g.attr('transform', e.transform);
+            state.transform = e.transform;
+        });
+
+    svg.call(zoom).on('dblclick.zoom', null);
+
+    // ── Force Simulation ──────────────────────────────────────
+    state.simulation = d3.forceSimulation()
+        .force('link', d3.forceLink().id(d => d.id)
+            .distance(d => CONFIG.FORCE_LINK_DIST_BASE - (d.source.level || 0) * 8)
+            .strength(0.4))
+        .force('charge', d3.forceManyBody().strength(CONFIG.FORCE_CHARGE))
+        .force('center', d3.forceCenter(W / 2, H / 2))
+        .force('collide', d3.forceCollide(d => (NODE_RADIUS[d.type] || 7) + 8))
+        .alphaDecay(0.028)
+        .velocityDecay(0.4);
+
+    // ════════════════════════════════════════════════════════════
+    // DATA LOADING
+    // ════════════════════════════════════════════════════════════
+    async function loadData() {
+        try {
+            loadingMsg.textContent = 'Graph API-დან მოთხოვნა...';
+
+            // 1. Load graph data
+            const [graphRes, statsRes] = await Promise.all([
+                fetch(`${CONFIG.API_BASE}/graph/`),
+                fetch(`${CONFIG.API_BASE}/stats/`),
+            ]);
+
+            if (!graphRes.ok) throw new Error(`API error: ${graphRes.status}`);
+
+            const graphData = await graphRes.json();
+            const statsData = await statsRes.json();
+
+            state.allNodes = graphData.nodes;
+
+            // Update HUD stats
+            document.getElementById('stat-nodes').textContent = statsData.total_nodes?.toLocaleString() || graphData.count;
+            document.getElementById('stat-rels').textContent = statsData.total_relations?.toLocaleString() || '—';
+            document.getElementById('stat-depth').textContent = statsData.max_depth || '—';
+
+            loadingMsg.textContent = 'Graph-ის რენდერი...';
+
+            // Initial render
+            applyDepthFilter(CONFIG.INITIAL_DEPTH);
+
+            // Hide loading
+            setTimeout(() => {
+                loading.style.opacity = '0';
+                setTimeout(() => loading.style.display = 'none', 400);
+            }, 300);
+
+        } catch (err) {
+            console.error('Data load failed:', err);
+            loadingMsg.textContent = `❌ შეცდომა: ${err.message}`;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // GRAPH RENDERING
+    // ════════════════════════════════════════════════════════════
+    function buildLinks(nodes) {
+        const nodeMap = new Map(nodes.map(n => [n.id, n]));
+        const links = [];
+        const seen = new Set();
+
+        nodes.forEach(n => {
+            // Hierarchical link
+            if (n.parent && nodeMap.has(n.parent)) {
+                const key = `h:${n.parent}-${n.id}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    links.push({ source: n.parent, target: n.id, type: 'hier' });
+                }
+            }
+            // Relation links (sample max 3 per node for performance)
+            const relSample = n.rel?.slice(0, 3) || [];
+            relSample.forEach(rId => {
+                if (nodeMap.has(rId)) {
+                    const key = `r:${[n.id, rId].sort().join('-')}`;
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        links.push({ source: n.id, target: rId, type: 'rel' });
+                    }
+                }
+            });
+        });
+        return links;
+    }
+
+    let linkSel, nodeSel;
+
+    function render(nodes) {
+        state.visibleNodes = nodes;
+        const links = buildLinks(nodes);
+
+        // ── Links ──
+        linkSel = g.selectAll('.link').data(links, d => `${d.source.id ?? d.source}-${d.target.id ?? d.target}-${d.type}`);
+        linkSel.exit().remove();
+        const linkEnter = linkSel.enter().append('line')
+            .attr('class', d => `link ${d.type}`);
+        linkSel = linkEnter.merge(linkSel);
+
+        // ── Nodes ──
+        nodeSel = g.selectAll('.node').data(nodes, d => d.id);
+        nodeSel.exit().remove();
+
+        const nodeEnter = nodeSel.enter().append('g')
+            .attr('class', 'node')
+            .call(d3.drag()
+                .on('start', onDragStart)
+                .on('drag', onDragging)
+                .on('end', onDragEnd))
+            .on('click', onNodeClick)
+            .on('mouseenter', onNodeHover)
+            .on('mouseleave', onNodeLeave);
+
+        nodeEnter.append('circle')
+            .attr('r', d => NODE_RADIUS[d.type] || 7)
+            .attr('fill', d => NODE_COLORS[d.type] || NODE_COLORS.TERM)
+            .attr('stroke', d => d3.color(NODE_COLORS[d.type] || NODE_COLORS.TERM)?.brighter(0.5) ?? '#fff');
+
+        nodeEnter.append('text')
+            .attr('dx', d => (NODE_RADIUS[d.type] || 7) + 5)
+            .attr('dy', '0.35em')
+            .style('display', d => d.level <= CONFIG.LABEL_SHOW_LEVEL ? null : 'none')
+            .text(d => d.name.length > 20 ? d.name.slice(0, 18) + '…' : d.name);
+
+        nodeSel = nodeEnter.merge(nodeSel);
+
+        // ── Simulation ──
+        state.simulation.nodes(nodes);
+        state.simulation.force('link').links(links);
+        state.simulation.alpha(0.6).restart();
+
+        state.simulation.on('tick', () => {
+            linkSel
+                .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+            nodeSel
+                .attr('transform', d => `translate(${d.x ?? 0},${d.y ?? 0})`);
+        });
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // INTERACTION
+    // ════════════════════════════════════════════════════════════
+    function onNodeClick(event, d) {
+        event.stopPropagation();
+
+        // Toggle children
+        const hasVisibleChildren = state.visibleNodes.some(n => n.parent === d.id);
+
+        if (hasVisibleChildren) {
+            // Collapse: remove this node's entire subtree
+            const toRemove = collectSubtree(d.id);
+            state.visibleNodes = state.visibleNodes.filter(n => !toRemove.has(n.id));
+        } else {
+            // Expand: add direct children from allNodes
+            const children = state.allNodes.filter(n => n.parent === d.id);
+            const newNodes = children.filter(c => !state.visibleNodes.find(v => v.id === c.id));
+
+            // Limit expansion for performance
+            const toAdd = newNodes.slice(0, 80);
+            state.visibleNodes = [...state.visibleNodes, ...toAdd];
+        }
+
+        // Highlight
+        highlightNode(d.id);
+        showDetailPanel(d);
+        render(state.visibleNodes);
+    }
+
+    function collectSubtree(nodeId) {
+        const ids = new Set();
+        const queue = state.allNodes.filter(n => n.parent === nodeId).map(n => n.id);
+        while (queue.length) {
+            const id = queue.shift();
+            ids.add(id);
+            state.allNodes.filter(n => n.parent === id).forEach(n => queue.push(n.id));
+        }
+        return ids;
+    }
+
+    function highlightNode(nodeId) {
+        if (!nodeSel) return;
+        nodeSel.classed('highlighted', d => d.id === nodeId);
+        state.selectedNode = nodeId;
+    }
+
+    // ── Hover Tooltip ──
+    function onNodeHover(event, d) {
+        tooltip.classList.add('visible');
+        document.getElementById('tip-name').textContent = d.name;
+        document.getElementById('tip-desc').textContent = d.desc
+            ? d.desc.slice(0, 80) + (d.desc.length > 80 ? '…' : '')
+            : d.type;
+    }
+
+    function onNodeLeave() {
+        tooltip.classList.remove('visible');
+    }
+
+    document.addEventListener('mousemove', (e) => {
+        const x = e.clientX + 14, y = e.clientY + 14;
+        tooltip.style.left = `${Math.min(x, window.innerWidth - 240)}px`;
+        tooltip.style.top = `${Math.min(y, window.innerHeight - 80)}px`;
+    });
+
+    // ── Drag ──
+    function onDragStart(e, d) {
+        if (!e.active) state.simulation.alphaTarget(0.2).restart();
+        d.fx = d.x; d.fy = d.y;
+    }
+    function onDragging(e, d) { d.fx = e.x; d.fy = e.y; }
+    function onDragEnd(e, d) {
+        if (!e.active) state.simulation.alphaTarget(0);
+        d.fx = null; d.fy = null;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // DETAIL PANEL
+    // ════════════════════════════════════════════════════════════
+    function showDetailPanel(d) {
+        document.getElementById('empty-state').style.display = 'none';
+        const panel = document.getElementById('detail-panel');
+        panel.style.display = 'block';
+
+        document.getElementById('d-layer').textContent = `LAYER ${d.layer || 'L' + d.level}`;
+        document.getElementById('d-title').textContent = d.name;
+        document.getElementById('d-desc').textContent = d.desc || 'განმარტება არ არის მითითებული.';
+
+        const badge = document.getElementById('d-type-badge');
+        const color = NODE_COLORS[d.type] || NODE_COLORS.TERM;
+        badge.textContent = d.type || 'TERM';
+        badge.style.background = color + '20';
+        badge.style.color = color;
+        badge.style.border = `1px solid ${color}40`;
+
+        // Children count
+        const childCount = state.allNodes.filter(n => n.parent === d.id).length;
+        const relCount = (d.rel || []).length;
+        document.getElementById('d-children').textContent = childCount;
+        document.getElementById('d-related').textContent = relCount;
+
+        // Breadcrumb — build from allNodes tree
+        const breadcrumb = buildBreadcrumb(d);
+        const bcEl = document.getElementById('d-breadcrumb');
+        bcEl.innerHTML = '';
+        breadcrumb.forEach((item, i) => {
+            const el = document.createElement('span');
+            el.className = 'bc-item';
+            el.textContent = item.name;
+            el.onclick = () => focusNode(item.id);
+            bcEl.appendChild(el);
+            if (i < breadcrumb.length - 1) {
+                const sep = document.createElement('span');
+                sep.className = 'bc-sep';
+                sep.textContent = ' › ';
+                bcEl.appendChild(sep);
+            }
+        });
+
+        // Related tags
+        const relSection = document.getElementById('d-relations-section');
+        const relTags = document.getElementById('d-rel-tags');
+        relTags.innerHTML = '';
+        const relNodes = (d.rel || []).slice(0, 10)
+            .map(id => state.allNodes.find(n => n.id === id))
+            .filter(Boolean);
+
+        if (relNodes.length > 0) {
+            relSection.style.display = 'block';
+            relNodes.forEach(rn => {
+                const tag = document.createElement('div');
+                tag.className = 'rel-tag';
+                tag.textContent = rn.name;
+                tag.onclick = () => focusNode(rn.id);
+                relTags.appendChild(tag);
+            });
+        } else {
+            relSection.style.display = 'none';
+        }
+    }
+
+    function buildBreadcrumb(d) {
+        const path = [{ id: d.id, name: d.name }];
+        let current = d;
+        let safety = 0;
+        while (current.parent && safety < 12) {
+            const parent = state.allNodes.find(n => n.id === current.parent);
+            if (!parent) break;
+            path.unshift({ id: parent.id, name: parent.name });
+            current = parent;
+            safety++;
+        }
+        return path;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // SEARCH
+    // ════════════════════════════════════════════════════════════
+    let searchTimer;
+    const searchInput = document.getElementById('search');
+    const searchResults = document.getElementById('search-results');
+
+    searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        const val = searchInput.value.trim();
+        if (val.length < 2) { searchResults.style.display = 'none'; return; }
+        searchTimer = setTimeout(() => doSearch(val), 250);
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            searchResults.style.display = 'none';
+            searchInput.blur();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-wrap')) {
+            searchResults.style.display = 'none';
+        }
+    });
+
+    async function doSearch(query) {
+        // Local search first (fast)
+        const matches = state.allNodes
+            .filter(n => n.name.toLowerCase().includes(query.toLowerCase()))
+            .slice(0, 12);
+
+        renderSearchResults(matches, query);
+
+        // Then API search for full results
+        try {
+            const res = await fetch(`${CONFIG.API_BASE}/search/?q=${encodeURIComponent(query)}`);
+            if (res.ok) {
+                const data = await res.json();
+                // Merge with local results
+                const apiIds = new Set(matches.map(m => m.id));
+                const extra = data.results.filter(r => !apiIds.has(r.id));
+                renderSearchResults([...matches, ...extra.slice(0, 5)], query);
+            }
+        } catch (e) { /* fail silently, local results shown */ }
+    }
+
+    function renderSearchResults(results, query) {
+        if (!results.length) {
+            searchResults.innerHTML = '<div style="padding:12px 14px; color:var(--text-muted); font-size:12px;">შედეგი ვერ მოიძებნა</div>';
+            searchResults.style.display = 'block';
+            return;
+        }
+
+        const html = results.map(n => {
+            const color = NODE_COLORS[n.type] || NODE_COLORS.TERM;
+            const ancestors = buildBreadcrumb(n).map(a => a.name).join(' › ');
+            return `
+                <div class="search-result-item" onclick="focusNode('${n.id}')">
+                    <span class="result-type-badge" style="background:${color}20;color:${color}">${n.type || 'TERM'}</span>
+                    <div class="result-info">
+                        <div class="result-name">${n.name}</div>
+                        <div class="result-path">${ancestors}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        searchResults.innerHTML = html;
+        searchResults.style.display = 'block';
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // FOCUS / NAVIGATE
+    // ════════════════════════════════════════════════════════════
+    function focusNode(nodeId) {
+        searchResults.style.display = 'none';
+        searchInput.value = '';
+
+        // Ensure node's ancestors are visible
+        const node = state.allNodes.find(n => n.id === nodeId);
+        if (!node) return;
+
+        // Add path to root
+        let current = node;
+        const pathNodes = [node];
+        let safety = 0;
+        while (current.parent && safety < 12) {
+            const parent = state.allNodes.find(n => n.id === current.parent);
+            if (!parent) break;
+            pathNodes.unshift(parent);
+            current = parent;
+            safety++;
+        }
+
+        // Add children of target
+        const children = state.allNodes.filter(n => n.parent === nodeId);
+
+        // Merge into visible set
+        const toAdd = [...pathNodes, ...children].filter(
+            n => !state.visibleNodes.find(v => v.id === n.id)
+        );
+        state.visibleNodes = [...state.visibleNodes, ...toAdd];
+
+        highlightNode(nodeId);
+        showDetailPanel(node);
+        render(state.visibleNodes);
+
+        // Animate zoom to node after simulation settles
+        setTimeout(() => {
+            const target = state.visibleNodes.find(n => n.id === nodeId);
+            if (target?.x && target?.y) {
+                svg.transition().duration(700).ease(d3.easeCubicInOut).call(
+                    zoom.transform,
+                    d3.zoomIdentity
+                        .translate(W / 2, H / 2)
+                        .scale(Math.min(3, CONFIG.MAX_ZOOM))
+                        .translate(-target.x, -target.y)
+                );
+            }
+        }, 600);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // DEPTH FILTER
+    // ════════════════════════════════════════════════════════════
+    function applyDepthFilter(depth) {
+        state.currentDepth = depth;
+        const filtered = state.allNodes.filter(n => n.level <= depth);
+        // Cap for performance
+        const capped = filtered.length > CONFIG.BATCH_RENDER * 5
+            ? filtered.slice(0, CONFIG.BATCH_RENDER * 5)
+            : filtered;
+        render(capped);
+    }
+
+    document.querySelectorAll('.depth-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.depth-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            applyDepthFilter(parseInt(btn.dataset.depth));
+        });
+    });
+
+    // ── Controls ──────────────────────────────────────────────
+    document.getElementById('btn-reset').addEventListener('click', () => {
+        applyDepthFilter(CONFIG.INITIAL_DEPTH);
+        svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity);
+        document.getElementById('detail-panel').style.display = 'none';
+        document.getElementById('empty-state').style.display = 'block';
+    });
+
+    document.getElementById('btn-collapse').addEventListener('click', () => {
+        const roots = state.visibleNodes.filter(n => !n.parent || n.level <= 1);
+        render(roots);
+    });
+
+    document.getElementById('zoom-in').addEventListener('click', () =>
+        svg.transition().duration(300).call(zoom.scaleBy, 1.5));
+    document.getElementById('zoom-out').addEventListener('click', () =>
+        svg.transition().duration(300).call(zoom.scaleBy, 0.67));
+    document.getElementById('zoom-fit').addEventListener('click', () => {
+        svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity
+            .translate(W / 2, H / 2).scale(0.8));
+    });
+
+    // ── Resize ────────────────────────────────────────────────
+    const ro = new ResizeObserver(() => {
+        W = container.clientWidth;
+        H = container.clientHeight;
+        state.simulation.force('center', d3.forceCenter(W / 2, H / 2));
+        state.simulation.alpha(0.3).restart();
+    });
+    ro.observe(container);
+
+    // ── Init ──────────────────────────────────────────────────
+    loadData();
+    </script>
+</body>
+</html>
